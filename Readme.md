@@ -18,7 +18,7 @@ sudo mkdir -p /srv/docker/affine/storage /srv/docker/affine/config
 
 PW=$(openssl rand -hex 32)
 printf %s "$PW" | docker secret create affine_db_password -
-docker exec -i $(docker ps -q -f name=postgres_levell-postgres) psql -U postgres -v ON_ERROR_STOP=1 <<EOF
+docker exec -i $(docker ps -q -f name=postgres_levell-postgres.1) psql -U postgres -v ON_ERROR_STOP=1 <<EOF
 CREATE ROLE affine_database LOGIN PASSWORD '$PW';
 CREATE DATABASE affine_database OWNER affine_database;
 \connect affine_database
