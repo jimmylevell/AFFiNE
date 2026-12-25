@@ -9,7 +9,7 @@ services:
       - sh
       - -c
       - |
-        export DATABASE_URL="postgresql://affine:$$(cat /run/secrets/affine_db_password)@affine-postgres:5432/affine"
+        export DATABASE_URL="postgresql://affine_database:$$(cat /run/secrets/affine_db_password)@levell-postgres:5432/affine_database"
         node ./scripts/self-host-predeploy.js && exec node ./dist/main.js
     environment:
       - DEPLOYMENT_TYPE=selfhosted
@@ -23,6 +23,7 @@ services:
       - /srv/docker/affine/config:/root/.affine/config
     networks:
       - traefik-public
+      - levell
       - affine
     deploy:
       mode: replicated
@@ -53,27 +54,10 @@ services:
       restart_policy:
         condition: on-failure
 
-  affine-postgres:
-    # AFFiNE needs the pgvector extension, which levell-postgres does not have
-    image: pgvector/pgvector:pg16
-    environment:
-      - POSTGRES_USER=affine
-      - POSTGRES_DB=affine
-      - POSTGRES_PASSWORD_FILE=/run/secrets/affine_db_password
-      - POSTGRES_INITDB_ARGS=--data-checksums
-    secrets:
-      - affine_db_password
-    volumes:
-      - /srv/docker/affine/database:/var/lib/postgresql/data
-    networks:
-      - affine
-    deploy:
-      replicas: 1
-      restart_policy:
-        condition: on-failure
-
 networks:
   traefik-public:
+    external: true
+  levell:
     external: true
   affine:
     driver: overlay
