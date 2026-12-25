@@ -2,18 +2,35 @@ version: "3.9"
 
 services:
   affine:
-    image: ghcr.io/toeverything/affine-self-hosted:latest
+    image: ghcr.io/toeverything/affine:stable
+    # Swarm ignores depends_on, so the migration runs before every start.
+    # It fails until the database is ready, and Swarm then retries.
+    command:
+      - sh
+      - -c
+      - |
+        export DATABASE_URL="postgresql://affine_database:$$(cat /run/secrets/affine_db_password)@levell-postgres:5432/affine_database"
+        node ./scripts/self-host-predeploy.js && exec node ./dist/main.js
+    environment:
+      - DEPLOYMENT_TYPE=selfhosted
+      - REDIS_SERVER_HOST=affine-redis
+      - AFFINE_INDEXER_ENABLED=false
+      - AFFINE_SERVER_EXTERNAL_URL=https://affine.app.levell.ch
+    secrets:
+      - affine_db_password
     volumes:
-      - affinedata:/app/data
-    ports:
-      - "3000:3000"
+      - /srv/docker/affine/storage:/root/.affine/storage
+      - /srv/docker/affine/config:/root/.affine/config
     networks:
       - traefik-public
+      - levell
+      - affine
     deploy:
       mode: replicated
       replicas: 1
       restart_policy:
         condition: on-failure
+        delay: 10s
       labels:
         - traefik.enable=true # enable traefik
         - traefik.swarm.network=traefik-public # put it in the same network as traefik
@@ -26,16 +43,25 @@ services:
         - traefik.http.routers.affine-secured.rule=Host(`affine.app.levell.ch`) # listen to port 443 for request to APP_DOMAIN (use together with the line below)
         - traefik.http.routers.affine-secured.entrypoints=https
         - traefik.http.routers.affine-secured.tls.certresolver=le # use the Let's Encrypt certificate we set up earlier
-        - traefik.http.services.affine-secured.loadbalancer.server.port=3000 # ask Traefik to search for port service container
+        - traefik.http.services.affine-secured.loadbalancer.server.port=3010 # ask Traefik to search for port service container
+
+  affine-redis:
+    image: redis:8
+    networks:
+      - affine
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
 
 networks:
   traefik-public:
     external: true
+  levell:
+    external: true
+  affine:
+    driver: overlay
 
-volumes:
-  affinedata:
-    driver: local
-    driver_opts:
-      o: bind
-      type: none
-      device: /srv/docker/affine
+secrets:
+  affine_db_password:
+    external: true
